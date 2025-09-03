@@ -1,5 +1,5 @@
 # Project Description
-**Deployed Frontend URL:** [My Frontend URL]
+**Deployed Frontend URL:** [https://frontend-ten-murex-48.vercel.app/]
 **Solana Program ID:** EcgNvHsBnoLN4nMF3MrYx36s8rUxMZwicuSe5o9x5ZXU
 
 ## Project Overview
