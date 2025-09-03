@@ -6,6 +6,17 @@ const nextConfig: NextConfig = {
     // ⚠️ Warning: This allows production builds to succeed
     // even if your project has ESLint errors.
     ignoreDuringBuilds: true,
+    
+  },
+
+   webpack: (config, { isServer }) => {
+    if (!isServer) {
+      config.resolve.fallback = {
+        ...config.resolve.fallback,
+        "pino-pretty": false,
+      };
+    }
+    return config;
   },
 };
 
