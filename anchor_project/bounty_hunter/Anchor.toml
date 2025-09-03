@@ -8,11 +8,14 @@ skip-lint = false
 [programs.localnet]
 bounty_hunter = "EcgNvHsBnoLN4nMF3MrYx36s8rUxMZwicuSe5o9x5ZXU"
 
+[programs.devnet]
+bounty_hunter = "EcgNvHsBnoLN4nMF3MrYx36s8rUxMZwicuSe5o9x5ZXU"
+
 [registry]
 url = "https://api.apr.dev"
 
 [provider]
-cluster = "localnet"
+cluster = "devnet"
 wallet = "~/.config/solana/id.json"
 
 [scripts]
