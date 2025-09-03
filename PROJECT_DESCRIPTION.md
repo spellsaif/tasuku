@@ -1,79 +1,115 @@
 # Project Description
-
-**Deployed Frontend URL:** [TODO: Link to your deployed frontend]
-
-**Solana Program ID:** [TODO: Your deployed program's public key]
+**Deployed Frontend URL:** [My Frontend URL]
+**Solana Program ID:** EcgNvHsBnoLN4nMF3MrYx36s8rUxMZwicuSe5o9x5ZXU
 
 ## Project Overview
 
 ### Description
-[TODO: Provide a comprehensive description of your dApp. Explain what it does. Be detailed about the core functionality.]
+A decentralized task marketplace built on Solana where users can create bounty tasks and freelancers can apply to complete them. Task creators escrow WSOL tokens as payment, which are automatically released to solvers upon task completion. The platform uses Program Derived Addresses (PDAs) to manage tasks, applications, and escrow accounts, ensuring secure and trustless transactions between parties.
 
 ### Key Features
-[TODO: List the main features of your dApp. Be specific about what users can do.]
+- **Create Tasks**: Post tasks with descriptions, deadlines, and WSOL bounty amounts
+- **Apply for Tasks**: Submit proposals to work on available tasks
+- **Select Solvers**: Task creators can choose from applicants
+- **Complete Tasks**: Solvers submit work and claim escrowed bounties
+- **Automatic Escrow**: WSOL tokens are held securely until task completion
+- **Platform Fees**: 2.5% fee taken on successful task completion
 
-- Feature 1: [Description]
-- Feature 2: [Description]
-- ...
-  
 ### How to Use the dApp
-[TODO: Provide step-by-step instructions for users to interact with your dApp]
-
-1. **Connect Wallet**
-2. **Main Action 1:** [Step-by-step instructions]
-3. **Main Action 2:** [Step-by-step instructions]
-4. ...
+1. **Connect Wallet** - Connect your Solana wallet (Phantom, Solflare, etc.)
+2. **Create Task** - Click "Create Task", fill details, set bounty amount and deadline
+3. **Fund Escrow** - WSOL is automatically escrowed when creating tasks
+4. **Review Applications** - Browse proposals from interested solvers
+5. **Select Solver** - Choose the best applicant for your task
+6. **Complete & Claim** - Solver submits work, bounty is released automatically
 
 ## Program Architecture
-[TODO: Describe your Solana program's architecture. Explain the main instructions, account structures, and data flow.]
+
+The BountyHunter dApp uses a multi-account architecture with separate account types for platforms, tasks, applications, and token escrows. The program leverages PDAs extensively to create deterministic accounts and ensure proper access control between different user roles.
 
 ### PDA Usage
-[TODO: Explain how you implemented Program Derived Addresses (PDAs) in your project. What seeds do you use and why?]
+The program uses Program Derived Addresses to create secure, deterministic accounts for all major entities.
 
 **PDAs Used:**
-- PDA 1: [Purpose and description]
-- PDA 2: [Purpose and description]
+- **Platform PDA**: Derived from seeds `["platform"]` - stores global platform configuration and task counter
+- **Task PDA**: Derived from seeds `["task", task_id_bytes]` - unique task accounts with creator, bounty, and status
+- **Escrow PDA**: Derived from seeds `["escrow", task_id_bytes]` - WSOL token accounts holding escrowed bounties
+- **Application PDA**: Derived from seeds `["application", task_id_bytes, applicant_pubkey]` - solver applications and proposals
 
 ### Program Instructions
-[TODO: List and describe all the instructions in your Solana program]
-
 **Instructions Implemented:**
-- Instruction 1: [Description of what it does]
-- Instruction 2: [Description of what it does]
-- ...
+- **Initialize Platform**: Sets up the global platform configuration (admin only)
+- **Create Task**: Creates new task with escrow, transfers WSOL bounty to escrow account
+- **Apply Task**: Allows users to submit applications with proposals for tasks
+- **Select Solver**: Task creator chooses an applicant, updates task status to InProgress
+- **Complete Task**: Solver submits work URL, releases escrowed WSOL minus platform fee
 
 ### Account Structure
-[TODO: Describe your main account structures and their purposes]
 
-```rust
-// Example account structure (replace with your actual structs)
+```rs
 #[account]
-pub struct YourAccountName {
-    // Describe each field
+pub struct Platform {
+pub admin: Pubkey, // Platform administrator
+pub task_count: u64, // Total tasks created (used for PDA derivation)
+pub fee_percentage: u16, // Platform fee percentage (250 = 2.5%)
+pub total_volume: u64, // Total WSOL volume processed
+pub bump: u8, // PDA bump seed
+}
+
+#[account]
+pub struct Task {
+pub id: u64, // Unique task identifier
+pub creator: Pubkey, // Task creator's wallet
+pub title: String, // Task title (max 100 chars)
+pub description: String, // Task description (max 500 chars)
+pub bounty_amount: u64, // Bounty in WSOL lamports
+pub deadline: i64, // Unix timestamp deadline
+pub status: TaskStatus, // Current task status enum
+pub created_at: i64, // Creation timestamp
+pub solver: Option<Pubkey>, // Selected solver (if any)
+pub completed_at: Option<i64>, // Completion timestamp
+pub submission_url: Option<String>, // Solver's submission URL
+pub bump: u8, // PDA bump seed
+}
+
+#[account]
+pub struct Application {
+pub task_id: u64, // Reference to task
+pub applicant: Pubkey, // Applicant's wallet
+pub proposal: String, // Application proposal text
+pub applied_at: i64, // Application timestamp
+pub status: ApplicationStatus, // Application status enum
+pub bump: u8, // PDA bump seed
 }
 ```
+
 
 ## Testing
 
 ### Test Coverage
-[TODO: Describe your testing approach and what scenarios you covered]
+Comprehensive test suite covering all instructions with both successful operations and error conditions to ensure program security and proper token handling.
 
 **Happy Path Tests:**
-- Test 1: [Description]
-- Test 2: [Description]
-- ...
+- **Initialize Platform**: Successfully creates platform configuration with correct admin
+- **Create Task**: Creates task account, escrow account, and transfers WSOL bounty
+- **Apply Task**: Successfully submits application with proposal text
+- **Select Solver**: Task creator chooses applicant, updates task status
+- **Complete Task**: Releases WSOL to solver minus platform fee
 
 **Unhappy Path Tests:**
-- Test 1: [Description of error scenario]
-- Test 2: [Description of error scenario]
-- ...
+- **Unauthorized Platform Init**: Fails when non-admin tries to initialize platform
+- **Invalid Task Creation**: Fails with invalid deadline, empty title, or insufficient WSOL
+- **Duplicate Applications**: Fails when user applies twice to same task
+- **Unauthorized Solver Selection**: Fails when non-creator tries to select solver
+- **Invalid Task Completion**: Fails when non-solver tries to complete task
+- **Insufficient Escrow**: Fails when escrow account has insufficient WSOL balance
 
 ### Running Tests
 ```bash
-# Commands to run your tests
-anchor test
+yarn install    # install dependencies
+anchor test     # run tests
 ```
 
-### Additional Notes for Evaluators
 
-[TODO: Add any specific notes or context that would help evaluators understand your project better]
+### Additional Notes for Evaluators
+Give me some more days, I will make this project in Pinocchio!
