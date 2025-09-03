@@ -4,7 +4,7 @@ import BN from 'bn.js';
 export type TaskStatus = 'open' | 'inProgress' | 'completed' | 'disputed' | 'cancelled';
 export type ApplicationStatus = 'pending' | 'accepted' | 'rejected';
 
-// These interfaces should match your Anchor account structures
+// ✅ Updated interfaces to match Anchor program exactly
 export interface Task {
   id: BN;
   creator: PublicKey;
@@ -12,13 +12,13 @@ export interface Task {
   description: string;
   bountyAmount: BN;
   deadline: BN;
-  status: any; // Enum from Anchor
+  status: any; // Anchor enum
   createdAt: BN;
   solver?: PublicKey;
   completedAt?: BN;
   submissionUrl?: string;
   bump: number;
-  publicKey: PublicKey;
+  publicKey: PublicKey; // Added for frontend use
 }
 
 export interface Application {
@@ -26,9 +26,9 @@ export interface Application {
   applicant: PublicKey;
   proposal: string;
   appliedAt: BN;
-  status: any; // Enum from Anchor
+  status: any; // Anchor enum
   bump: number;
-  publicKey: PublicKey;
+  publicKey: PublicKey; // Added for frontend use
 }
 
 export interface Platform {

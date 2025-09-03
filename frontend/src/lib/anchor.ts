@@ -11,7 +11,7 @@ import { BountyHunter } from './bounty_hunter';
 import BountyHunterIDL from './bounty_hunter.json';
 
 // Replace with your actual deployed program ID
-export const PROGRAM_ID = new PublicKey(BountyHunterIDL.address);
+export const PROGRAM_ID = new PublicKey("EcgNvHsBnoLN4nMF3MrYx36s8rUxMZwicuSe5o9x5ZXU");
 
 export function useAnchorProgram() {
   const { connection } = useConnection();

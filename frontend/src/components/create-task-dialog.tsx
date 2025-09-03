@@ -11,7 +11,7 @@ import { Plus, Loader2 } from 'lucide-react';
 import { useBountyProgram } from '@/hooks/use-bounty-program';
 import { getPlatformPDA, getTaskPDA, getEscrowPDA } from '@/lib/anchor';
 import { PublicKey, SystemProgram, SYSVAR_RENT_PUBKEY, LAMPORTS_PER_SOL, Transaction } from '@solana/web3.js';
-import { TOKEN_PROGRAM_ID } from '@solana/spl-token';
+import { TOKEN_PROGRAM_ID, getAssociatedTokenAddress, getAccount } from '@solana/spl-token';
 import BN from 'bn.js';
 import { useToast } from '@/hooks/use-toast';
 import { ensureTokenAccount, WSOL_MINT } from '@/lib/token-utils';
@@ -59,14 +59,16 @@ export function CreateTaskDialog() {
       const bountyAmount = new BN(parseFloat(formData.bountyAmount) * LAMPORTS_PER_SOL);
       const deadline = new BN(Math.floor(new Date(formData.deadline).getTime() / 1000));
 
-      // Get PDAs
+      // 1. Fetch platform FIRST
       const [platformPda] = getPlatformPDA();
       const platformAccount = await program.account.platform.fetch(platformPda);
+      // 2. Get current taskId
       const taskId = platformAccount.taskCount.toNumber();
+      // 3. Derive PDAs using *current* taskId
       const [taskPda] = getTaskPDA(taskId);
       const [escrowPda] = getEscrowPDA(taskId);
 
-      // Ensure creator's WSOL token account exists
+      // 4. Ensure creator's WSOL token account exists
       const { address: creatorTokenAccount, instruction: createAtaIx } = await ensureTokenAccount(
         connection,
         WSOL_MINT,
@@ -75,17 +77,56 @@ export function CreateTaskDialog() {
       );
       setAtaCreationPlanned(!!createAtaIx);
 
-      // Compose transaction
-      const transaction = new Transaction();
-      if (createAtaIx) {
-        transaction.add(createAtaIx);
+      // ✅ 5. CHECK WSOL BALANCE IN CREATOR TOKEN ACCOUNT
+      let creatorWsolBalance = 0;
+      try {
+        const ataInfo = await getAccount(connection, creatorTokenAccount);
+        creatorWsolBalance = parseInt(ataInfo.amount.toString());
+      } catch (error) {
+        console.error('Failed to get WSOL balance:', error);
+      }
+      
+      if (creatorWsolBalance < bountyAmount.toNumber()) {
+        // ✅ Automatically wrap SOL into WSOL
+        const wrapAmount = bountyAmount.toNumber() + (0.01 * LAMPORTS_PER_SOL); // Add buffer for fees
+        const wrapTx = new Transaction();
+        wrapTx.feePayer = publicKey;
+        wrapTx.add(
+          SystemProgram.transfer({
+            fromPubkey: publicKey,
+            toPubkey: creatorTokenAccount,
+            lamports: wrapAmount,
+          })
+        );
+        
+        const wrapSignature = await sendTransaction(wrapTx, connection);
+        await connection.confirmTransaction({
+          signature: wrapSignature,
+          blockhash: (await connection.getLatestBlockhash()).blockhash,
+          lastValidBlockHeight: (await connection.getLatestBlockhash()).lastValidBlockHeight,
+        }, 'confirmed');
+        
         toast({
-          title: "Setting up token account",
-          description: "Creating your WSOL token account first...",
+          title: "WSOL Wrapped",
+          description: `Wrapped ${(wrapAmount / LAMPORTS_PER_SOL).toFixed(4)} SOL to WSOL for bounty.`,
         });
       }
 
-      // Add create task instruction
+      // 6. Print all accounts & debug taskId
+      console.group('🔍 CREATE TASK ACCOUNTS');
+      console.log('task:', taskPda.toBase58());
+      console.log('platform:', platformPda.toBase58());
+      console.log('escrowAccount:', escrowPda.toBase58());
+      console.log('creatorTokenAccount:', creatorTokenAccount.toBase58());
+      console.log('mint:', WSOL_MINT.toBase58());
+      console.log('creator:', publicKey.toBase58());
+      console.log('tokenProgram:', TOKEN_PROGRAM_ID.toBase58());
+      console.log('systemProgram:', SystemProgram.programId.toBase58());
+      console.log('rent:', SYSVAR_RENT_PUBKEY.toBase58());
+      console.log('Using taskId:', taskId);
+      console.groupEnd();
+
+      // 7. Build instruction with exact mapping
       const createTaskIx = await program.methods
         .createTask(
           formData.title,
@@ -93,7 +134,7 @@ export function CreateTaskDialog() {
           bountyAmount,
           deadline
         )
-        .accountsPartial({
+        .accounts({
           task: taskPda,
           platform: platformPda,
           escrowAccount: escrowPda,
@@ -102,34 +143,50 @@ export function CreateTaskDialog() {
           creator: publicKey,
           tokenProgram: TOKEN_PROGRAM_ID,
           systemProgram: SystemProgram.programId,
-          rent: SYSVAR_RENT_PUBKEY,
+          rent: SYSVAR_RENT_PUBKEY
         })
         .instruction();
+
+      // 8. Bundle transaction
+      const transaction = new Transaction();
+      transaction.feePayer = publicKey;
+      if (createAtaIx) {
+        transaction.add(createAtaIx);
+        toast({
+          title: "Setting up token account",
+          description: "Creating your WSOL token account first...",
+        });
+      }
       transaction.add(createTaskIx);
 
-      // GET LATEST BLOCKHASH BEFORE SENDING
-      console.log("Getting latest blockhash...");
+      // 9. Simulate transaction and show logs/errors
+      console.log("🔄 Simulating transaction...");
+      const simulation = await connection.simulateTransaction(transaction);
+      if (simulation.value.err) {
+        console.error('❌ SIMULATION FAILED:', simulation.value.err);
+        console.error('📋 Logs:', simulation.value.logs);
+        toast({
+          title: "Transaction Simulation Failed",
+          description: simulation.value.logs?.slice(-10).join('\n') || JSON.stringify(simulation.value.err),
+          variant: "destructive",
+        });
+        return;
+      }
+      console.log('✅ Simulation successful!');
+      console.log('📋 Logs:', simulation.value.logs);
+
+      // 10. Send transaction
       const latestBlockhash = await connection.getLatestBlockhash('confirmed');
-
-      // SEND TRANSACTION
-      console.log("Sending transaction...");
       const signature = await sendTransaction(transaction, connection);
-
-      // CONFIRM TRANSACTION USING BLOCKHASH (FIXED METHOD)
-      console.log("Confirming transaction with blockhash...");
       await connection.confirmTransaction({
         signature,
         blockhash: latestBlockhash.blockhash,
         lastValidBlockHeight: latestBlockhash.lastValidBlockHeight,
       }, 'confirmed');
-
-      console.log("Transaction confirmed successfully!");
-
       toast({
         title: "Task created successfully!",
         description: `Transaction: ${signature.slice(0, 8)}...`,
       });
-
       // Reset form, ATA state, and dialog
       setFormData({ title: '', description: '', bountyAmount: '', deadline: '' });
       setAtaCreationPlanned(false);
@@ -137,9 +194,9 @@ export function CreateTaskDialog() {
       fetchTasks();
 
     } catch (error) {
-      console.error('Error creating task:', error);
+      console.error('Transaction failed:', error);
       toast({
-        title: "Error creating task",
+        title: "Transaction failed",
         description: error instanceof Error ? error.message : "Unknown error occurred",
         variant: "destructive",
       });

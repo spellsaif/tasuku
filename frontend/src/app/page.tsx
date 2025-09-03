@@ -12,6 +12,7 @@ import { NetworkIndicator } from '@/components/network-indicator';
 import { useBountyProgram } from '@/hooks/use-bounty-program';
 import { Trophy, Target, Users, TrendingUp } from 'lucide-react';
 import { NetworkMismatchWarning } from '@/components/network-mismatch-warning';
+import { RentDebug } from '@/components/rent-debug';
 
 export default function HomePage() {
   const { connected } = useWallet();
@@ -78,6 +79,7 @@ export default function HomePage() {
             {/* ✅ ADD NETWORK INDICATOR HERE */}
             <div className="flex items-center gap-4">
               <NetworkIndicator />
+              <RentDebug />
               <CreateTaskDialog />
               <WalletMultiButton />
             </div>
