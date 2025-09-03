@@ -8,8 +8,10 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { CreateTaskDialog } from '@/components/create-task-dialog';
 import { TaskCard } from '@/components/task-card';
 import { Loading } from '@/components/loading';
+import { NetworkIndicator } from '@/components/network-indicator';
 import { useBountyProgram } from '@/hooks/use-bounty-program';
 import { Trophy, Target, Users, TrendingUp } from 'lucide-react';
+import { NetworkMismatchWarning } from '@/components/network-mismatch-warning';
 
 export default function HomePage() {
   const { connected } = useWallet();
@@ -61,6 +63,7 @@ export default function HomePage() {
   return (
     <div className="min-h-screen bg-gradient-to-br from-slate-900 via-purple-900 to-slate-900">
       {/* Header */}
+       <NetworkMismatchWarning />
       <header className="border-b border-border/40 bg-card/20 backdrop-blur-sm">
         <div className="container mx-auto px-4 py-4">
           <div className="flex justify-between items-center">
@@ -72,7 +75,9 @@ export default function HomePage() {
               </div>
             </div>
             
+            {/* ✅ ADD NETWORK INDICATOR HERE */}
             <div className="flex items-center gap-4">
+              <NetworkIndicator />
               <CreateTaskDialog />
               <WalletMultiButton />
             </div>
@@ -107,7 +112,7 @@ export default function HomePage() {
             </CardContent>
           </Card>
           
-          <Card className="bg-card/50 backdrop-blur-sm">
+          <Card className="bg-card/0 ">
             <CardContent className="p-4 text-center">
               <Trophy className="h-8 w-8 text-purple-400 mx-auto mb-2" />
               <div className="text-2xl font-bold">{formatSOL({ toNumber: () => totalBounties })} SOL</div>

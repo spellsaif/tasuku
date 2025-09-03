@@ -4,6 +4,7 @@ import BN from 'bn.js';
 export type TaskStatus = 'open' | 'inProgress' | 'completed' | 'disputed' | 'cancelled';
 export type ApplicationStatus = 'pending' | 'accepted' | 'rejected';
 
+// These interfaces should match your Anchor account structures
 export interface Task {
   id: BN;
   creator: PublicKey;

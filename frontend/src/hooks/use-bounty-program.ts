@@ -6,6 +6,7 @@ import { Task, Application, Platform, ApplicationStatus, TaskStatus } from '@/ty
 import { PublicKey, LAMPORTS_PER_SOL } from '@solana/web3.js';
 import { useWallet } from '@solana/wallet-adapter-react';
 import BN from 'bn.js';
+import bs58 from 'bs58';
 
 export const useBountyProgram = () => {
   const program = useAnchorProgram();
@@ -20,6 +21,7 @@ export const useBountyProgram = () => {
     
     try {
       setLoading(true);
+      // ✅ Now properly typed - program.account.task will exist
       const taskAccounts = await program.account.task.all();
       
       const formattedTasks: Task[] = taskAccounts.map((account) => ({
@@ -41,6 +43,7 @@ export const useBountyProgram = () => {
     
     try {
       const [platformPda] = getPlatformPDA();
+      // ✅ Now properly typed - program.account.platform will exist
       const platformAccount = await program.account.platform.fetch(platformPda);
       setPlatform(platformAccount);
     } catch (error) {
@@ -53,11 +56,12 @@ export const useBountyProgram = () => {
     if (!program) return [];
     
     try {
+      // ✅ Now properly typed - program.account.application will exist
       const applications = await program.account.application.all([
         {
           memcmp: {
             offset: 8, // Skip discriminator
-            bytes: new BN(taskId).toArrayLike(Buffer, 'le', 8),
+            bytes: bs58.encode(new BN(taskId).toArrayLike(Buffer, 'le', 8)),
           }
         }
       ]);
@@ -73,8 +77,9 @@ export const useBountyProgram = () => {
   }, [program]);
 
   // Helper functions
-  const formatSOL = (lamports: BN) => {
-    return (lamports.toNumber() / LAMPORTS_PER_SOL).toFixed(4);
+  const formatSOL = (lamports: BN | { toNumber: () => number }) => {
+    const amount = lamports instanceof BN ? lamports.toNumber() : lamports.toNumber();
+    return (amount / LAMPORTS_PER_SOL).toFixed(4);
   };
 
   const formatAddress = (address: PublicKey, length = 4) => {

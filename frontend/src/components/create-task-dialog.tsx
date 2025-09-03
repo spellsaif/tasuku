@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from 'react';
-import { useWallet } from '@solana/wallet-adapter-react';
+import { useWallet, useConnection } from '@solana/wallet-adapter-react';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -10,19 +10,19 @@ import { Label } from '@/components/ui/label';
 import { Plus, Loader2 } from 'lucide-react';
 import { useBountyProgram } from '@/hooks/use-bounty-program';
 import { getPlatformPDA, getTaskPDA, getEscrowPDA } from '@/lib/anchor';
-import { PublicKey, SystemProgram, SYSVAR_RENT_PUBKEY, LAMPORTS_PER_SOL } from '@solana/web3.js';
-import { TOKEN_PROGRAM_ID, getAssociatedTokenAddress } from '@solana/spl-token';
+import { PublicKey, SystemProgram, SYSVAR_RENT_PUBKEY, LAMPORTS_PER_SOL, Transaction } from '@solana/web3.js';
+import { TOKEN_PROGRAM_ID } from '@solana/spl-token';
 import BN from 'bn.js';
 import { useToast } from '@/hooks/use-toast';
-
-// Mock WSOL mint for devnet - replace with actual token mint
-const WSOL_MINT = new PublicKey("So11111111111111111112BPHD6tdsLu1gU8Dce");
+import { ensureTokenAccount, WSOL_MINT } from '@/lib/token-utils';
 
 export function CreateTaskDialog() {
-  const { publicKey } = useWallet();
+  const { publicKey, sendTransaction } = useWallet();
+  const { connection } = useConnection();
   const { program, fetchTasks } = useBountyProgram();
   const [open, setOpen] = useState(false);
   const [loading, setLoading] = useState(false);
+  const [ataCreationPlanned, setAtaCreationPlanned] = useState(false);
   const { toast } = useToast();
 
   const [formData, setFormData] = useState({
@@ -34,7 +34,7 @@ export function CreateTaskDialog() {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!program || !publicKey) {
+    if (!program || !publicKey || !sendTransaction) {
       toast({
         title: "Wallet not connected",
         description: "Please connect your wallet to create a task.",
@@ -63,17 +63,30 @@ export function CreateTaskDialog() {
       const [platformPda] = getPlatformPDA();
       const platformAccount = await program.account.platform.fetch(platformPda);
       const taskId = platformAccount.taskCount.toNumber();
-      
       const [taskPda] = getTaskPDA(taskId);
       const [escrowPda] = getEscrowPDA(taskId);
 
-      // Get creator's token account
-      const creatorTokenAccount = await getAssociatedTokenAddress(
+      // Ensure creator's WSOL token account exists
+      const { address: creatorTokenAccount, instruction: createAtaIx } = await ensureTokenAccount(
+        connection,
         WSOL_MINT,
+        publicKey,
         publicKey
       );
+      setAtaCreationPlanned(!!createAtaIx);
 
-      const tx = await program.methods
+      // Compose transaction
+      const transaction = new Transaction();
+      if (createAtaIx) {
+        transaction.add(createAtaIx);
+        toast({
+          title: "Setting up token account",
+          description: "Creating your WSOL token account first...",
+        });
+      }
+
+      // Add create task instruction
+      const createTaskIx = await program.methods
         .createTask(
           formData.title,
           formData.description,
@@ -91,18 +104,36 @@ export function CreateTaskDialog() {
           systemProgram: SystemProgram.programId,
           rent: SYSVAR_RENT_PUBKEY,
         })
-        .rpc();
+        .instruction();
+      transaction.add(createTaskIx);
+
+      // GET LATEST BLOCKHASH BEFORE SENDING
+      console.log("Getting latest blockhash...");
+      const latestBlockhash = await connection.getLatestBlockhash('confirmed');
+
+      // SEND TRANSACTION
+      console.log("Sending transaction...");
+      const signature = await sendTransaction(transaction, connection);
+
+      // CONFIRM TRANSACTION USING BLOCKHASH (FIXED METHOD)
+      console.log("Confirming transaction with blockhash...");
+      await connection.confirmTransaction({
+        signature,
+        blockhash: latestBlockhash.blockhash,
+        lastValidBlockHeight: latestBlockhash.lastValidBlockHeight,
+      }, 'confirmed');
+
+      console.log("Transaction confirmed successfully!");
 
       toast({
         title: "Task created successfully!",
-        description: `Transaction: ${tx.slice(0, 8)}...`,
+        description: `Transaction: ${signature.slice(0, 8)}...`,
       });
 
-      // Reset form and close dialog
+      // Reset form, ATA state, and dialog
       setFormData({ title: '', description: '', bountyAmount: '', deadline: '' });
+      setAtaCreationPlanned(false);
       setOpen(false);
-      
-      // Refresh tasks
       fetchTasks();
 
     } catch (error) {
@@ -117,8 +148,16 @@ export function CreateTaskDialog() {
     }
   };
 
+  const handleDialogClose = (newOpen: boolean) => {
+    setOpen(newOpen);
+    if (!newOpen) {
+      setAtaCreationPlanned(false);
+      setFormData({ title: '', description: '', bountyAmount: '', deadline: '' });
+    }
+  };
+
   return (
-    <Dialog open={open} onOpenChange={setOpen}>
+    <Dialog open={open} onOpenChange={handleDialogClose}>
       <DialogTrigger asChild>
         <Button className="gap-2">
           <Plus className="h-4 w-4" />
@@ -192,6 +231,9 @@ export function CreateTaskDialog() {
             <p className="text-sm text-yellow-300">
               <strong>Note:</strong> The bounty amount will be escrowed when you create the task. 
               It will be released to the solver upon completion, minus a 2.5% platform fee.
+              {ataCreationPlanned && (
+                <><br/><br/><strong>First time:</strong> We'll create your WSOL token account automatically.</>
+              )}
             </p>
           </div>
 
@@ -199,7 +241,7 @@ export function CreateTaskDialog() {
             <Button
               type="button"
               variant="outline"
-              onClick={() => setOpen(false)}
+              onClick={() => handleDialogClose(false)}
               className="flex-1"
             >
               Cancel

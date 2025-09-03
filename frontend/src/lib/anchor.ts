@@ -1,11 +1,14 @@
 "use client";
 
-import { AnchorProvider, Program, Idl } from '@coral-xyz/anchor';
-import { Connection, PublicKey } from '@solana/web3.js';
+import { AnchorProvider, Program } from '@coral-xyz/anchor';
 import { useAnchorWallet, useConnection } from '@solana/wallet-adapter-react';
 import { useMemo } from 'react';
-import BountyHunterIDL from './bounty_hunter.json';
+import { PublicKey } from '@solana/web3.js';
 import BN from 'bn.js';
+
+// Import the generated types
+import { BountyHunter } from './bounty_hunter';
+import BountyHunterIDL from './bounty_hunter.json';
 
 // Replace with your actual deployed program ID
 export const PROGRAM_ID = new PublicKey(BountyHunterIDL.address);
@@ -23,8 +26,8 @@ export function useAnchorProgram() {
       { commitment: 'confirmed' }
     );
 
-
-    return new Program(BountyHunterIDL as Idl, provider);
+    // ✅ FIXED: Properly type the program with your specific IDL type
+    return new Program(BountyHunterIDL as BountyHunter, provider);
   }, [connection, wallet]);
 
   return program;

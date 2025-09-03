@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from 'react';
-import { useWallet } from '@solana/wallet-adapter-react';
+import { useWallet, useConnection } from '@solana/wallet-adapter-react';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -10,19 +10,18 @@ import { Loader2, CheckCircle } from 'lucide-react';
 import { Task } from '@/types';
 import { useBountyProgram } from '@/hooks/use-bounty-program';
 import { getPlatformPDA, getEscrowPDA } from '@/lib/anchor';
-import { TOKEN_PROGRAM_ID, getAssociatedTokenAddress } from '@solana/spl-token';
-import { PublicKey } from '@solana/web3.js';
+import { TOKEN_PROGRAM_ID } from '@solana/spl-token';
+import { PublicKey, Transaction } from '@solana/web3.js';
 import { useToast } from '@/hooks/use-toast';
+import { ensureTokenAccount, WSOL_MINT } from '@/lib/token-utils';
 
 interface CompleteTaskDialogProps {
   task: Task;
 }
 
-// Mock WSOL mint - replace with actual token mint
-const WSOL_MINT = new PublicKey("So11111111111111111112BPHD6tdsLu1gU8Dce");
-
 export function CompleteTaskDialog({ task }: CompleteTaskDialogProps) {
-  const { publicKey } = useWallet();
+  const { publicKey, sendTransaction } = useWallet();
+  const { connection } = useConnection();
   const { program, fetchTasks, formatSOL, platform } = useBountyProgram();
   const [open, setOpen] = useState(false);
   const [loading, setLoading] = useState(false);
@@ -31,7 +30,7 @@ export function CompleteTaskDialog({ task }: CompleteTaskDialogProps) {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!program || !publicKey || !platform) {
+    if (!program || !publicKey || !platform || !sendTransaction) {
       toast({
         title: "Wallet not connected",
         description: "Please connect your wallet to complete this task.",
@@ -51,35 +50,54 @@ export function CompleteTaskDialog({ task }: CompleteTaskDialogProps) {
 
     try {
       setLoading(true);
-
       const taskId = task.id.toNumber();
       const [platformPda] = getPlatformPDA();
       const [escrowPda] = getEscrowPDA(taskId);
 
-      // Get token accounts
-      const solverTokenAccount = await getAssociatedTokenAddress(
+      const { address: solverTokenAccount, instruction: createAtaIx } = await ensureTokenAccount(
+        connection,
         WSOL_MINT,
+        publicKey,
         publicKey
       );
 
-      const platformFeeAccount = await getAssociatedTokenAddress(
+      // Platform fee account (admin receives fee)
+      const platformFeeAccount = await ensureTokenAccount(
+        connection,
         WSOL_MINT,
-        platform.admin
+        platform.admin,
+        publicKey // payer
       );
 
-      const tx = await program.methods
+      // Compose transaction
+      const transaction = new Transaction();
+      if (createAtaIx) {
+        transaction.add(createAtaIx);
+        toast({
+          title: "Setting up token account",
+          description: "Creating your WSOL token account first...",
+        });
+      }
+
+      // Add program instruction
+      const completeTaskIx = await program.methods
         .completeTask(submissionUrl)
         .accountsPartial({
           task: task.publicKey,
           platform: platformPda,
           escrowAccount: escrowPda,
           solverTokenAccount,
-          platformFeeAccount,
+          platformFeeAccount: platformFeeAccount.address,
           mint: WSOL_MINT,
           solver: publicKey,
           tokenProgram: TOKEN_PROGRAM_ID,
         })
-        .rpc();
+        .instruction();
+      transaction.add(completeTaskIx);
+
+      // Send transaction
+      const signature = await sendTransaction(transaction, connection);
+      await connection.confirmTransaction(signature, 'confirmed');
 
       toast({
         title: "Task completed successfully!",

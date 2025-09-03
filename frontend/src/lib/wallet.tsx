@@ -19,9 +19,15 @@ interface WalletContextProviderProps {
 }
 
 export const WalletContextProvider: FC<WalletContextProviderProps> = ({ children }) => {
+    //  FORCE DEVNET - This was likely your issue
     const network = WalletAdapterNetwork.Devnet;
-    const endpoint = useMemo(() => clusterApiUrl(network), [network]);
+    
+    //  EXPLICIT DEVNET ENDPOINT
+    const endpoint = useMemo(() => {
+        return process.env.NEXT_PUBLIC_RPC_URL ?? 'https://api.devnet.solana.com'; // Explicit devnet URL
+    }, []);
 
+     console.log('🌐 Wallet Provider using endpoint:', endpoint);
     const wallets = useMemo(
         () => [
             new PhantomWalletAdapter(),
@@ -35,9 +41,11 @@ export const WalletContextProvider: FC<WalletContextProviderProps> = ({ children
     return (
         <ConnectionProvider endpoint={endpoint}>
             <WalletProvider wallets={wallets} autoConnect>
+                <div className='z-100'>
                 <WalletModalProvider>
                     {children}
                 </WalletModalProvider>
+                </div>
             </WalletProvider>
         </ConnectionProvider>
     );
